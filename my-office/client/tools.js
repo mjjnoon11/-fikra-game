@@ -1,6 +1,8 @@
 // تنفيذ أدوات الوكيل على الجدول المفتوح عبر Univer Facade API.
 // كل أداة تُرجع كائناً بسيطاً يُرسَل إلى Claude كنتيجة (tool_result).
 
+import { resolveChartData, CHART_TYPES } from './charts-ui.js';
+
 const MAX_READ_CELLS = 3000;
 
 export function colToIndex(letters) {
@@ -77,7 +79,11 @@ function usedSize(sheet) {
   return { rows, cols };
 }
 
-export function createToolRunner(getAPI) {
+/**
+ * @param getAPI  دالة تعيد univerAPI
+ * @param ws      مساحة العمل (المستندات والرسوم) + دوال لإظهارها للمستخدم
+ */
+export function createToolRunner(getAPI, ws = null) {
   const wb = () => {
     const w = getAPI().getActiveWorkbook();
     if (!w) throw new Error('لا يوجد ملف مفتوح');
@@ -269,6 +275,63 @@ export function createToolRunner(getAPI) {
     },
   };
 
+  // ---------- المستندات ----------
+  tools.read_document = ({ title }) => {
+    const doc = ws.workspace.findDoc(title);
+    if (!doc) {
+      const titles = ws.workspace.docs().map((d) => d.title);
+      throw new Error(`لا يوجد مستند بعنوان "${title}". المستندات الموجودة: ${titles.join('، ') || 'لا شيء'}`);
+    }
+    return { title: doc.title, content: doc.content };
+  };
+
+  tools.write_document = ({ title, content, mode = 'replace' }) => {
+    const text = String(content ?? '');
+    let doc = ws.workspace.findDoc(title);
+    let action;
+    if (!doc) {
+      doc = ws.workspace.createDoc(title, text);
+      action = 'created';
+    } else {
+      const next = mode === 'append' ? `${doc.content.replace(/\s+$/, '')}\n\n${text}` : text;
+      ws.workspace.updateDoc(doc.id, { content: next });
+      action = mode === 'append' ? 'appended' : 'replaced';
+    }
+    ws.showDoc(doc.id);
+    return { title: doc.title, action, characters: doc.content.length };
+  };
+
+  // ---------- الرسوم البيانية ----------
+  tools.create_chart = ({ title, type, sheet, labels_range, series }) => {
+    if (!CHART_TYPES.includes(type)) throw new Error(`نوع غير مدعوم: ${type}. المتاح: ${CHART_TYPES.join(', ')}`);
+    if (!Array.isArray(series) || !series.length) throw new Error('series مطلوبة (سلسلة واحدة على الأقل)');
+    if ((type === 'pie' || type === 'doughnut') && series.length > 1) throw new Error('الرسم الدائري/الحلقي يقبل سلسلة واحدة فقط');
+    const sheetName = sheetOf(sheet).getSheetName();
+    const spec = {
+      title: String(title).slice(0, 120),
+      type,
+      sheet: sheetName,
+      labels: String(labels_range),
+      series: series.map((x) => ({ name: String(x.name || ''), range: String(x.range) })),
+    };
+    // نتحقق من البيانات قبل الحفظ حتى يعرف الوكيل إن كانت النطاقات خاطئة
+    const data = resolveChartData(getAPI(), spec);
+    if (!data.labels.length) throw new Error('نطاق العناوين فارغ — تأكد من labels_range');
+    data.series.forEach((x) => {
+      if (x.data.every((v) => v == null)) throw new Error(`السلسلة "${x.name}" لا تحتوي أرقاماً في ${spec.series.find((y) => y.name === x.name)?.range}`);
+    });
+    const chart = ws.workspace.upsertChart(spec);
+    ws.showCharts();
+    return { title: chart.title, type, points: data.labels.length, preview: data.labels.slice(0, 12).map((l, i) => [l, ...data.series.map((x) => x.data[i])]) };
+  };
+
+  tools.delete_chart = ({ title }) => {
+    const chart = ws.workspace.findChart(title);
+    if (!chart) throw new Error(`لا يوجد رسم بعنوان "${title}"`);
+    ws.workspace.deleteChart(chart.id);
+    return { deleted: chart.title };
+  };
+
   return {
     has: (name) => Object.prototype.hasOwnProperty.call(tools, name),
     async run(name, input) {
@@ -276,7 +339,7 @@ export function createToolRunner(getAPI) {
     },
     overview() {
       try {
-        return tools.get_workbook_info();
+        return { ...tools.get_workbook_info(), ...(ws ? ws.workspace.summary() : {}) };
       } catch {
         return null;
       }
@@ -299,6 +362,10 @@ export function describeTool(name, input = {}) {
     case 'clear_range': return `يمسح ${input.range || ''}${sh}`;
     case 'delete_rows': return `يحذف ${input.count ?? ''} صف${sh}`;
     case 'set_layout': return `يضبط التخطيط${sh}`;
+    case 'read_document': return `يقرأ المستند «${input.title || ''}»`;
+    case 'write_document': return `${input.mode === 'append' ? 'يضيف إلى' : 'يكتب'} المستند «${input.title || ''}»`;
+    case 'create_chart': return `يرسم «${input.title || ''}»`;
+    case 'delete_chart': return `يحذف الرسم «${input.title || ''}»`;
     case 'web_search': return `يبحث في الويب: ${input.query || ''}`;
     default: return name;
   }

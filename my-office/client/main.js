@@ -7,6 +7,10 @@ import { api, setPassword, getPassword, AuthError } from './api.js';
 import { createFileStore } from './files.js';
 import { createToolRunner, describeTool } from './tools.js';
 import { renderMarkdown, escapeHtml } from './markdown.js';
+import { createWorkspace } from './workspace.js';
+import { mountDocs } from './docs-ui.js';
+import { mountCharts } from './charts-ui.js';
+import { startVoice } from './voice.js';
 
 const $ = (sel) => document.querySelector(sel);
 const MAX_STEPS = 30;
@@ -25,8 +29,16 @@ const { univerAPI } = createUniver({
   presets: [UniverSheetsCorePreset({ container: 'sheet' })],
 });
 
-const tools = createToolRunner(() => univerAPI);
-window.__office = { univerAPI, tools }; // للفحص والاختبار من أدوات المطوّر
+const workspace = createWorkspace(() => univerAPI.getActiveWorkbook());
+const docsUI = mountDocs($('#docs-view'), workspace);
+const chartsUI = mountCharts($('#charts-view'), workspace, () => univerAPI);
+const tools = createToolRunner(() => univerAPI, {
+  workspace,
+  showDoc: (id) => { setView('docs', true); docsUI.show(id); },
+  showCharts: () => setView('charts', true),
+});
+window.__office = { univerAPI, tools, workspace }; // للفحص والاختبار من أدوات المطوّر
+workspace.onChange((kind) => { if (kind !== 'load') scheduleSave(); });
 const store = createFileStore(api, ls);
 
 let currentFile = null; // { id, name }
@@ -44,6 +56,7 @@ function openWorkbook(file) {
   const target = lastSheet && wb.getSheets().find((s) => s.getSheetId() === lastSheet);
   if (target) wb.setActiveSheet(target);
   currentFile = { id: file.id, name: file.name };
+  workspace.load();
   lastSavedJson = JSON.stringify(snapshotNow()) + (univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId() || '');
   loading = false;
   ls.set('office:last-file', file.id);
@@ -75,6 +88,7 @@ function scheduleSave(delay = 1500) {
 async function saveNow() {
   clearTimeout(saveTimer);
   if (!currentFile) return;
+  docsUI.flush();
   const snap = snapshotNow();
   if (!snap) return;
   const json = JSON.stringify(snap) + (univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId() || '');
@@ -91,7 +105,10 @@ const onAnyCommand = () => {
   const sheet = univerAPI.getActiveWorkbook()?.getActiveSheet();
   if (sheet) ls.set(`office:sheet:${currentFile.id}`, sheet.getSheetId());
   scheduleSave();
+  clearTimeout(chartTimer);
+  chartTimer = setTimeout(() => chartsUI.dataChanged(), 700);
 };
+let chartTimer = null;
 if (univerAPI.Event?.CommandExecuted) univerAPI.addEvent(univerAPI.Event.CommandExecuted, onAnyCommand);
 else univerAPI.onCommandExecuted?.(onAnyCommand);
 window.addEventListener('beforeunload', () => { saveNow(); });
@@ -147,7 +164,10 @@ $('#btn-delete').addEventListener('click', async () => {
   if (!next) { lastSavedJson = ''; await saveNow(); }
 });
 
+function closeMenu() { document.querySelector('.menu')?.removeAttribute('open'); }
+
 $('#btn-export').addEventListener('click', async () => {
+  closeMenu();
   await saveNow();
   const data = JSON.stringify({ format: 'my-office/v1', name: currentFile.name, snapshot: snapshotNow() });
   const blob = new Blob([data], { type: 'application/json' });
@@ -159,22 +179,56 @@ $('#btn-export').addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 
-$('#btn-import').addEventListener('click', () => $('#import-input').click());
+$('#btn-export-xlsx').addEventListener('click', async () => {
+  closeMenu();
+  await saveNow();
+  setSaveState('saving');
+  try {
+    const { exportXlsx } = await import('./excel.js');
+    await exportXlsx(snapshotNow(), currentFile.name);
+    setSaveState('saved');
+  } catch (err) {
+    console.error(err);
+    alert(`تعذّر التصدير إلى Excel: ${err.message}`);
+    setSaveState(store.online ? 'saved' : 'offline');
+  }
+});
+
+$('#btn-import').addEventListener('click', () => { closeMenu(); $('#import-input').click(); });
 $('#import-input').addEventListener('change', async (e) => {
   const f = e.target.files?.[0];
   e.target.value = '';
   if (!f) return;
+  const isExcel = /\.xlsx$/i.test(f.name);
   try {
-    const data = JSON.parse(await f.text());
-    if (!data.snapshot) throw new Error();
+    let snapshot;
+    let name;
+    let note = '';
+    if (isExcel) {
+      const { importXlsx } = await import('./excel.js');
+      const res = await importXlsx(f);
+      snapshot = res.snapshot;
+      name = f.name.replace(/\.xlsx$/i, '');
+      if (res.warnings) note = `\n\nملاحظة: ${res.warnings} خلية فيها معادلات لم تُنقل، فاحتُفظ بنتيجتها فقط.`;
+    } else {
+      const data = JSON.parse(await f.text());
+      if (!data.snapshot) throw new Error('ليس نسخة احتياطية من مكتبي الذكي');
+      snapshot = data.snapshot;
+      name = data.name || f.name.replace(/\.office\.json$|\.json$/, '');
+    }
     await saveNow();
-    const file = store.create(data.name || f.name.replace(/\.office\.json$|\.json$/, ''));
-    file.snapshot = data.snapshot;
+    const file = store.create(name);
+    file.snapshot = { ...snapshot, id: file.id, name };
     openWorkbook(file);
     lastSavedJson = '';
     await saveNow();
-  } catch {
-    alert('الملف غير صالح. استورد ملفاً صدّرته من «مكتبي الذكي».');
+    setView('sheet');
+    if (note) alert(`تم استيراد «${name}».${note}`);
+  } catch (err) {
+    console.error(err);
+    alert(isExcel
+      ? `تعذّر قراءة ملف Excel: ${err.message}. تأكد أنه بصيغة .xlsx (وليس .xls القديمة).`
+      : 'الملف غير صالح. استورد ملف Excel ‏(.xlsx) أو نسخة احتياطية صدّرتها من «مكتبي الذكي».');
   }
 });
 
@@ -209,7 +263,8 @@ const SUGGESTIONS = [
   'أنشئ لي جدول مصاريف شهري بأعمدة: التاريخ، البند، الفئة، المبلغ — مع إجمالي تلقائي',
   'سجّل مصروف اليوم: بنزين 80، غداء 45، قهوة 18',
   'سوّ لي خطة مذاكرة أسبوعية للإنجليزي، ساعة كل يوم',
-  'أنشئ قائمة مهام بأعمدة: المهمة، الأولوية، الموعد، الحالة',
+  'ارسم لي مصاريفي حسب الفئة رسماً دائرياً',
+  'اكتب لي مستند خطة مشروع للربع القادم بأهداف ومهام ومواعيد',
 ];
 
 function renderLog() {
@@ -263,6 +318,7 @@ function contextBlock() {
 async function send(text) {
   text = String(text || '').trim();
   if (!text || busy || !currentFile) return;
+  if (voice.listening) voice.stop();
   $('#input').value = '';
   autoGrow();
   showPane('chat');
@@ -360,14 +416,61 @@ $('#btn-clear-chat').addEventListener('click', () => {
   renderLog();
 });
 
-// ---------------- الجوال: التبديل بين المحادثة والجدول ----------------
+// ---------------- العروض: المحادثة / الجدول / المستندات / الرسوم ----------------
+
+const isMobile = () => window.matchMedia('(max-width: 820px)').matches;
+
+/**
+ * view: 'sheet' | 'docs' | 'charts'.
+ * fromAgent: على الجوال لا ننقل المستخدم بعيداً عن المحادثة؛ نضع علامة على التبويب فقط.
+ */
+function setView(view, fromAgent = false) {
+  if (fromAgent && isMobile() && document.body.dataset.pane === 'chat') {
+    document.querySelector(`.tab[data-target="${view}"]`)?.classList.add('notify');
+    return;
+  }
+  document.body.dataset.view = view;
+  document.querySelectorAll('.view-tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
+  chartsUI.setVisible(view === 'charts');
+  if (!fromAgent && isMobile()) showPane('work');
+  syncTabs();
+  if (view === 'sheet') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
 
 function showPane(which) {
   document.body.dataset.pane = which;
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.pane === which));
-  if (which === 'sheet') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  syncTabs();
+  if (which === 'work') {
+    chartsUI.setVisible(document.body.dataset.view === 'charts');
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
 }
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showPane(t.dataset.pane)));
+
+function syncTabs() {
+  const pane = document.body.dataset.pane;
+  const view = document.body.dataset.view;
+  document.querySelectorAll('.tab').forEach((t) => {
+    const active = t.dataset.target === 'chat' ? pane === 'chat' : pane === 'work' && view === t.dataset.target;
+    t.classList.toggle('active', active);
+    if (active) t.classList.remove('notify');
+  });
+}
+
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  if (t.dataset.target === 'chat') showPane('chat');
+  else { document.body.dataset.pane = 'work'; setView(t.dataset.target); }
+}));
+document.querySelectorAll('.view-tab').forEach((t) => t.addEventListener('click', () => setView(t.dataset.view)));
+
+// ---------------- الإدخال الصوتي ----------------
+
+const voice = startVoice({
+  button: $('#mic'),
+  input: $('#input'),
+  onText: () => autoGrow(),
+  onState: (on) => { $('#composer').classList.toggle('listening', on); },
+});
+if (!voice.supported) $('#mic').hidden = true;
 
 // ---------------- تسجيل الدخول ----------------
 
@@ -412,5 +515,6 @@ async function boot() {
   setSaveState(store.online ? 'saved' : 'offline');
 }
 
+document.body.dataset.view = 'sheet';
 showPane('chat');
 boot();

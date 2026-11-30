@@ -27,19 +27,22 @@
         <summary class="icon-btn" title="خيارات الملف" aria-label="خيارات الملف">⋯</summary>
         <div class="menu-list">
           <button id="btn-rename" type="button">✏️ إعادة تسمية</button>
-          <button id="btn-export" type="button">⬇️ تصدير نسخة احتياطية</button>
-          <button id="btn-import" type="button">⬆️ استيراد نسخة</button>
+          <button id="btn-import" type="button">📥 استيراد Excel أو نسخة احتياطية</button>
+          <button id="btn-export-xlsx" type="button">📊 تصدير إلى Excel</button>
+          <button id="btn-export" type="button">💾 تصدير نسخة احتياطية كاملة</button>
           <button id="btn-delete" type="button" class="danger">🗑️ حذف الملف</button>
         </div>
       </details>
-      <input id="import-input" type="file" accept=".json,application/json" hidden />
+      <input id="import-input" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
     </div>
     <span id="save-state" class="save-state" data-state="saved"></span>
   </header>
 
-  <nav class="tabs" aria-label="التبديل بين المحادثة والجدول">
-    <button class="tab active" data-pane="chat" type="button">💬 المحادثة</button>
-    <button class="tab" data-pane="sheet" type="button">📊 الجدول</button>
+  <nav class="tabs" aria-label="التنقل">
+    <button class="tab active" data-target="chat" type="button">💬<span>المحادثة</span></button>
+    <button class="tab" data-target="sheet" type="button">📊<span>الجدول</span></button>
+    <button class="tab" data-target="docs" type="button">📝<span>المستندات</span></button>
+    <button class="tab" data-target="charts" type="button">📈<span>الرسوم</span></button>
   </nav>
 
   <main class="layout">
@@ -54,14 +57,24 @@
         <span id="status-text">يفكّر…</span>
       </div>
       <form id="composer" class="composer">
-        <textarea id="input" rows="1" placeholder="اكتب طلبك… مثلاً: سجّل مصروف 50 ريال مطعم" aria-label="رسالتك"></textarea>
+        <button id="mic" type="button" class="mic" title="تحدّث بدل الكتابة" aria-label="إدخال صوتي" aria-pressed="false">🎤</button>
+        <textarea id="input" rows="1" placeholder="اكتب أو تحدّث… مثلاً: سجّل مصروف 50 ريال مطعم" aria-label="رسالتك"></textarea>
         <button id="send" type="submit" class="send" aria-label="إرسال">➤</button>
         <button id="stop" type="button" class="send stop" aria-label="إيقاف" hidden>■</button>
       </form>
     </section>
 
-    <section class="sheet-pane" aria-label="الجدول">
-      <div id="sheet" dir="ltr"></div>
+    <section class="work" aria-label="مساحة العمل">
+      <div class="view-tabs" role="tablist">
+        <button class="view-tab active" data-view="sheet" type="button" role="tab">📊 الجدول</button>
+        <button class="view-tab" data-view="docs" type="button" role="tab">📝 المستندات</button>
+        <button class="view-tab" data-view="charts" type="button" role="tab">📈 الرسوم البيانية</button>
+      </div>
+      <div class="views">
+        <div class="view sheet-pane" data-view="sheet"><div id="sheet" dir="ltr"></div></div>
+        <div class="view" id="docs-view" data-view="docs"></div>
+        <div class="view" id="charts-view" data-view="charts"></div>
+      </div>
     </section>
   </main>
 

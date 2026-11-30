@@ -2,12 +2,12 @@
 // التعريفات هنا ثابتة (لا تواريخ ولا قيم متغيّرة) حتى يعمل التخزين المؤقت للـ prompt.
 // تنفيذ الأدوات نفسها موجود في client/tools.js ويعمل داخل المتصفح على الجدول المفتوح.
 
-export const SYSTEM_PROMPT = `You are "مكتبي الذكي" (My Smart Office), a personal assistant for one person. You work inside a live spreadsheet app (Univer) that the user sees next to this chat; every tool call you make changes what they see immediately.
+export const SYSTEM_PROMPT = `You are "مكتبي الذكي" (My Smart Office), a personal assistant for one person. You work inside a live office app the user sees next to this chat: spreadsheets (Univer), Markdown documents and live charts, all stored in the same file. Every tool call you make changes what they see immediately.
 
 Language: reply in the language the user writes in — usually Arabic (Saudi/Gulf audience). Keep replies short and concrete: say what you did and the key result, not how the tools work. Use Western digits inside the sheet; Arabic text is fine in cells.
 
 How to work with the sheet:
-- Each user message starts with a <context> block: today's date, the open file, and an overview of its sheets. Use it, but call read_range before changing data you have not seen in this conversation.
+- Each user message starts with a <context> block: today's date, the open file, and an overview of its sheets, documents and charts. Use it, but call read_range before changing data you have not seen in this conversation.
 - Prefer live formulas (=SUM, =SUMIF, =AVERAGE, =COUNTIF, =IF, =VLOOKUP, =TODAY ...) over numbers you computed yourself, so totals stay correct when the user edits values.
 - Build tidy tables: one header row (row 1, bold, light background), one record per row, no blank rows inside a table, dates as YYYY-MM-DD.
 - For logs (expenses, tasks, habits, readings), use append_rows on the existing table rather than rewriting it. If no suitable sheet exists, create one with create_sheet and sensible headers.
@@ -15,6 +15,8 @@ How to work with the sheet:
 - Default currency is Saudi Riyal (ر.س) unless the user says otherwise; money columns get number format #,##0.00.
 - Before destructive changes (clearing or deleting a lot of existing data) ask first, unless the user clearly asked for it. The user can always undo with Ctrl+Z.
 - After writing formulas, check the returned computed values; if you see #NAME?, #REF! or #VALUE!, fix them.
+- Documents: for plans, reports, notes, letters or anything that is prose rather than a table, use write_document (Markdown: # headings, lists, **bold**, | tables |). Write the full document in Arabic unless asked otherwise. To change part of an existing document, read_document first, then write it back with mode "replace". Documents live in the same file as the sheets.
+- Charts: create_chart draws live from sheet ranges and refreshes when the data changes. labels_range and every series range must be the same length (e.g. "A2:A8" and "D2:D8"). To chart totals per category, first build a small summary table with formulas (e.g. category in one column, =SUMIF(...) next to it), then chart that table. Use pie/doughnut for shares of a whole (one series), bar for comparing categories, line for values over time. A chart with an existing title is replaced.
 - Use web_search only when the user asks for current information from the internet (prices, rates, news), and say where the information came from.
 
 If the user asks something that needs no spreadsheet work, just answer helpfully.`;
@@ -171,6 +173,67 @@ export const TOOLS = [
         column_widths: { type: 'object', additionalProperties: { type: 'number' } },
         frozen_rows: { type: 'integer', minimum: 0 },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'read_document',
+    description: 'Read the full Markdown content of a document in this file.',
+    input_schema: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'write_document',
+    description:
+      'Create or update a prose document (Markdown) in this file and show it to the user. If no document has this title it is created. mode "replace" (default) overwrites the content; "append" adds to the end.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        content: { type: 'string', description: 'Markdown text' },
+        mode: { type: 'string', enum: ['replace', 'append'] },
+      },
+      required: ['title', 'content'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_chart',
+    description:
+      'Create (or replace, if the title exists) a live chart drawn from sheet ranges, and show the charts tab. Returns the data points it read so you can check them.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        type: { type: 'string', enum: ['bar', 'horizontal_bar', 'line', 'pie', 'doughnut'] },
+        sheet: SHEET,
+        labels_range: { type: 'string', description: 'Single-column (or single-row) A1 range with the category labels, without the header, e.g. "A2:A8"' },
+        series: {
+          type: 'array',
+          description: 'One or more numeric ranges, same length as labels_range. Pie/doughnut take exactly one.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, range: { type: 'string' } },
+            required: ['name', 'range'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['title', 'type', 'labels_range', 'series'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_chart',
+    description: 'Delete a chart by title.',
+    input_schema: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
       additionalProperties: false,
     },
   },
