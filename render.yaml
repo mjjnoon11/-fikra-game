@@ -5,6 +5,9 @@ services:
     plan: free
     healthCheckPath: /api/health
     autoDeploy: true
+    buildFilter:
+      ignoredPaths:
+        - my-office/**
     envVars:
       - key: DATA_DIR
         value: /data
@@ -16,3 +19,28 @@ services:
     # نوع الخدمة إلى خطة مدفوعة (Starter فما فوق). بدونه يعمل التطبيق تماماً كما هو، لكن
     # الاختبارات التعليمية ولوحة الصدارة تُفقد كل مرة يُعاد تشغيل الخادم (عند كل إعادة نشر
     # أو بعد فترة سكون طويلة على الخطة المجانية).
+
+  # مكتبي الذكي — وكيل ذكاء اصطناعي شخصي على جداول Univer (المجلد my-office/)
+  - type: web
+    name: my-ai-office
+    runtime: node
+    rootDir: my-office
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - my-office/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ANTHROPIC_API_KEY   # مفتاحك من console.anthropic.com — يُدخَل يدوياً في Render
+        sync: false
+      - key: APP_PASSWORD        # كلمة مرور الدخول للتطبيق — ضروري حتى لا يستخدمه غيرك
+        sync: false
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: CLAUDE_EFFORT
+        value: medium
