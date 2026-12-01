@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>مكتبي الذكي</title>
+  <meta name="theme-color" content="#4338ca" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/build/app.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body data-pane="chat">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">✦</span>
+      <span class="brand-name">مكتبي الذكي</span>
+    </div>
+    <div class="files">
+      <label class="sr-only" for="file-select">الملف</label>
+      <select id="file-select" aria-label="الملف المفتوح"></select>
+      <button id="btn-new" class="icon-btn" type="button" title="ملف جديد" aria-label="ملف جديد">＋</button>
+      <details class="menu">
+        <summary class="icon-btn" title="خيارات الملف" aria-label="خيارات الملف">⋯</summary>
+        <div class="menu-list">
+          <button id="btn-rename" type="button">✏️ إعادة تسمية</button>
+          <button id="btn-import" type="button">📥 استيراد Excel أو نسخة احتياطية</button>
+          <button id="btn-export-xlsx" type="button">📊 تصدير إلى Excel</button>
+          <button id="btn-export" type="button">💾 تصدير نسخة احتياطية كاملة</button>
+          <button id="btn-delete" type="button" class="danger">🗑️ حذف الملف</button>
+        </div>
+      </details>
+      <input id="import-input" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+    </div>
+    <span id="save-state" class="save-state" data-state="saved"></span>
+  </header>
+
+  <nav class="tabs" aria-label="التنقل">
+    <button class="tab active" data-target="chat" type="button">💬<span>المحادثة</span></button>
+    <button class="tab" data-target="sheet" type="button">📊<span>الجدول</span></button>
+    <button class="tab" data-target="docs" type="button">📝<span>المستندات</span></button>
+    <button class="tab" data-target="charts" type="button">📈<span>الرسوم</span></button>
+  </nav>
+
+  <main class="layout">
+    <section class="chat" aria-label="المحادثة مع الوكيل">
+      <div class="chat-head">
+        <span>الوكيل <small id="model" class="model"></small></span>
+        <button id="btn-clear-chat" class="link-btn" type="button">محادثة جديدة</button>
+      </div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div id="status" class="status" hidden>
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="status-text">يفكّر…</span>
+      </div>
+      <form id="composer" class="composer">
+        <button id="mic" type="button" class="mic" title="تحدّث بدل الكتابة" aria-label="إدخال صوتي" aria-pressed="false">🎤</button>
+        <textarea id="input" rows="1" placeholder="اكتب أو تحدّث… مثلاً: سجّل مصروف 50 ريال مطعم" aria-label="رسالتك"></textarea>
+        <button id="send" type="submit" class="send" aria-label="إرسال">➤</button>
+        <button id="stop" type="button" class="send stop" aria-label="إيقاف" hidden>■</button>
+      </form>
+    </section>
+
+    <section class="work" aria-label="مساحة العمل">
+      <div class="view-tabs" role="tablist">
+        <button class="view-tab active" data-view="sheet" type="button" role="tab">📊 الجدول</button>
+        <button class="view-tab" data-view="docs" type="button" role="tab">📝 المستندات</button>
+        <button class="view-tab" data-view="charts" type="button" role="tab">📈 الرسوم البيانية</button>
+      </div>
+      <div class="views">
+        <div class="view sheet-pane" data-view="sheet"><div id="sheet" dir="ltr"></div></div>
+        <div class="view" id="docs-view" data-view="docs"></div>
+        <div class="view" id="charts-view" data-view="charts"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="login" class="modal" hidden>
+    <form id="login-form" class="modal-card">
+      <div class="empty-icon">🔒</div>
+      <h2>مكتبي الذكي</h2>
+      <p>أدخل كلمة المرور للمتابعة</p>
+      <input id="login-password" type="password" autocomplete="current-password" required />
+      <p id="login-error" class="login-error"></p>
+      <button type="submit" class="primary">دخول</button>
+    </form>
+  </div>
+
+  <script type="module" src="/build/app.js"></script>
+</body>
+</html>

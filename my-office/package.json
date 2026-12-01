@@ -1,0 +1,30 @@
+{
+  "name": "my-ai-office",
+  "version": "1.0.0",
+  "private": true,
+  "description": "مكتبي الذكي — وكيل ذكاء اصطناعي شخصي يعمل على جداول Univer",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.js",
+    "dev": "npm run build && node server.js",
+    "check": "node --check server.js && node --check agent-config.js && node --check build.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "@univerjs/preset-sheets-core": "^1.6.2",
+    "@univerjs/presets": "^1.6.2",
+    "chart.js": "^4.6.2",
+    "esbuild": "^0.28.2",
+    "exceljs": "^4.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "rxjs": "^7.8.2"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
+}
