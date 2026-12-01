@@ -65,7 +65,13 @@ export function createFileStore(api, ls) {
       if (state.online) {
         try {
           const remote = await api(`/api/files/${id}`);
-          if (!local || (remote.updatedAt || 0) >= (local.updatedAt || 0)) return remote;
+          if (!local || (remote.updatedAt || 0) >= (local.updatedAt || 0)) {
+            // نحدّث النسخة المحلية فوراً؛ وإلا بقيت قديمة، وإذا فقد الخادم ملفاته
+            // أعادت sync() رفع النسخة القديمة فوق الأحدث.
+            ls.set(fileKey(id), JSON.stringify(remote));
+            upsertIndex({ id, name: remote.name, updatedAt: remote.updatedAt });
+            return remote;
+          }
         } catch { /* نستخدم المحلي */ }
       }
       if (local) return local;

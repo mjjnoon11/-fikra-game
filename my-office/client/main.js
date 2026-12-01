@@ -123,8 +123,19 @@ function renderFileBar() {
     .join('');
 }
 
+/**
+ * أدوات الوكيل تعمل على الملف المفتوح لحظة تنفيذها، لذا نمنع تبديل الملف أو حذفه
+ * أثناء عمل الوكيل، وإلا وصلت تعديلاته المقصودة لملف إلى ملف آخر.
+ */
+function blockedWhileBusy() {
+  if (!busy) return false;
+  alert('الوكيل يعمل الآن على هذا الملف. انتظر حتى ينتهي، أو اضغط ■ لإيقافه، ثم بدّل الملف.');
+  return true;
+}
+
 async function switchFile(id) {
   if (id === currentFile?.id) return;
+  if (blockedWhileBusy()) { renderFileBar(); return; }
   await saveNow();
   const file = await store.load(id);
   if (file) openWorkbook(file);
@@ -133,6 +144,7 @@ async function switchFile(id) {
 $('#file-select').addEventListener('change', (e) => switchFile(e.target.value));
 
 $('#btn-new').addEventListener('click', async () => {
+  if (blockedWhileBusy()) return;
   const name = prompt('اسم الملف الجديد:', 'ملف جديد');
   if (!name) return;
   await saveNow();
@@ -153,7 +165,8 @@ $('#btn-rename').addEventListener('click', async () => {
 });
 
 $('#btn-delete').addEventListener('click', async () => {
-  if (!currentFile) return;
+  closeMenu();
+  if (!currentFile || blockedWhileBusy()) return;
   if (!confirm(`حذف «${currentFile.name}» نهائياً؟ لا يمكن التراجع عن هذا.`)) return;
   const id = currentFile.id;
   currentFile = null;
@@ -194,11 +207,11 @@ $('#btn-export-xlsx').addEventListener('click', async () => {
   }
 });
 
-$('#btn-import').addEventListener('click', () => { closeMenu(); $('#import-input').click(); });
+$('#btn-import').addEventListener('click', () => { closeMenu(); if (!blockedWhileBusy()) $('#import-input').click(); });
 $('#import-input').addEventListener('change', async (e) => {
   const f = e.target.files?.[0];
   e.target.value = '';
-  if (!f) return;
+  if (!f || blockedWhileBusy()) return;
   const isExcel = /\.xlsx$/i.test(f.name);
   try {
     let snapshot;
@@ -301,6 +314,8 @@ function pushLog(entry) {
 
 function setBusy(on, label = 'يفكّر…') {
   busy = on;
+  $('#file-select').disabled = on;
+  $('#btn-new').disabled = on;
   $('#send').hidden = on;
   $('#stop').hidden = !on;
   $('#status').hidden = !on;
